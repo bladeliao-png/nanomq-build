@@ -45,7 +45,7 @@ CMAKE_OPTIONS += \
 
 define Package/nanomq/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/local/bin/nanomq $(1)/usr/bin/nanomq
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/nanomq $(1)/usr/bin/nanomq
 	$(INSTALL_DIR) $(1)/etc/nanomq
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/etc/nanomq.conf $(1)/etc/nanomq/nanomq.conf
 endef
