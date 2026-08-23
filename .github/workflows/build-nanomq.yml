@@ -1,0 +1,82 @@
+name: Build NanoMQ for AC2100 (mipsel_24kc)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout (get our package Makefile)
+        uses: actions/checkout@v4
+
+      - name: Prepare build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses5-dev zlib1g-dev gawk \
+            git gettext libssl-dev xsltproc wget unzip python3 zstd file cmake
+
+      - name: Download OpenWrt SDK (ramips/mt7621, 24.10.2)
+        run: |
+          SDK_URL="https://downloads.openwrt.org/releases/24.10.2/targets/ramips/mt7621/openwrt-sdk-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
+          wget -q "$SDK_URL" -O sdk.tar.zst
+          mkdir -p sdk
+          tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
+          echo "=== SDK ready ===" && ls sdk
+
+      - name: Setup feeds
+        working-directory: sdk
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Add our nanomq package
+        run: |
+          mkdir -p sdk/package/nanomq
+          cp package/nanomq/Makefile sdk/package/nanomq/Makefile
+          echo "=== package placed ===" && cat sdk/package/nanomq/Makefile | head -5
+
+      - name: Configure
+        working-directory: sdk
+        run: |
+          make defconfig
+          echo "CONFIG_PACKAGE_nanomq=m" >> .config
+          make defconfig
+          echo "=== nanomq in config? ===" && grep -i nanomq .config || true
+
+      - name: Build NanoMQ
+        working-directory: sdk
+        run: |
+          make package/nanomq/compile V=s -j$(nproc) 2>&1 | tee /tmp/build.log | tail -80
+          echo "=== build done ==="
+
+      - name: Show errors if failed
+        if: failure()
+        working-directory: sdk
+        run: |
+          echo "=== last 200 lines ==="
+          tail -200 /tmp/build.log || true
+
+      - name: Collect ipk
+        working-directory: sdk
+        run: |
+          mkdir -p /tmp/out
+          find bin -name "nanomq*.ipk" -exec cp {} /tmp/out/ \; 2>/dev/null || true
+          echo "=== found ipk ===" && ls -la /tmp/out/ || echo "none"
+
+      - name: Upload ipk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nanomq-mipsel-ipk
+          path: /tmp/out/*
+          if-no-files-found: warn
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
